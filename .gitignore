@@ -3,3 +3,4 @@ skill-observations/
 .claude/settings.local.json
 *.log
 .impeccable/questions/
+.impeccable/review/

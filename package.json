@@ -1,12 +1,13 @@
 {
   "name": "battleship",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Naval battle game for phones: vs computer, pass-and-play and online rooms. Zero dependencies, installable as a PWA.",
   "type": "module",
   "private": true,
   "license": "MIT",
   "scripts": {
-    "test": "node --test \"test/*.test.js\""
+    "test": "node --test \"test/*.test.js\"",
+    "serve": "node tools/serve.mjs"
   },
   "engines": {
     "node": ">=22"
