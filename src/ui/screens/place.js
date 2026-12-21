@@ -14,13 +14,17 @@ export function mount(root, { session, nav, params }) {
   let fleet = randomFleet(session.rng);
   let drag = null;
   let done = false;
+  const online = session.mode === 'online';
+  let offs = [];
+  let savedHint = null; // the hint to put back after a reconnect, null while connected
 
   const plate = createPlate({ name: 'Your waters' });
   plate.setMain(true);
   plate.setEditable(true);
 
   // Player 2 leaving would throw away Player 1's fleet, so that one asks first.
-  const confirmLeave = session.mode === 'local' && seat === 1;
+  // Online, leaving also gives up the room, so it asks first too.
+  const confirmLeave = (session.mode === 'local' && seat === 1) || online;
   const leave = makeLeaveControl({
     confirm: confirmLeave,
     onLeave: () => {
@@ -85,7 +89,7 @@ export function mount(root, { session, nav, params }) {
   }
 
   function onKey(event, group, id) {
-    if (drag) return;
+    if (drag || done) return;
     const cur = fleet[indexOf(id)];
     const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
     if (move) {
@@ -102,7 +106,7 @@ export function mount(root, { session, nav, params }) {
   }
 
   function onDown(event, group, id) {
-    if (drag || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    if (drag || done || (event.pointerType === 'mouse' && event.button !== 0)) return;
     const cur = fleet[indexOf(id)];
     const rect = plate.grid.getBoundingClientRect();
     const size = rect.width / SIZE;
@@ -172,6 +176,10 @@ export function mount(root, { session, nav, params }) {
       announce(result.reason);
       return;
     }
+    if (online) {
+      lockForOpponent();
+      return;
+    }
     if (session.mode === 'cpu') {
       nav.battle(0);
     } else if (seat === 0) {
@@ -179,6 +187,37 @@ export function mount(root, { session, nav, params }) {
     } else {
       nav.cover(0, () => nav.battle(0));
     }
+  }
+
+  /** Online: the fleet is sent. Nothing can change until the opponent is ready too. */
+  function lockForOpponent() {
+    done = true;
+    shuffleBtn.disabled = true;
+    readyBtn.disabled = true;
+    hint.textContent = 'Waiting for your opponent to place their fleet';
+    announce(hint.textContent);
+    layout(); // the hint can wrap to another line
+  }
+
+  /** Online: the server never got my fleet (a resume proved it, or place was refused). Place again. */
+  function unlock() {
+    done = false;
+    shuffleBtn.disabled = false;
+    readyBtn.disabled = false;
+    hint.textContent = 'Drag a ship to move it. Tap to rotate.';
+    announce('Place your fleet again');
+    layout();
+  }
+
+  function connectionGone() {
+    done = true;
+    drag = null;
+    shuffleBtn.disabled = true;
+    readyBtn.disabled = true;
+    hint.textContent = 'Connection lost';
+    actions.replaceChildren(h('button', { type: 'button', class: 'btn', onclick: () => nav.lobby() }, 'Back to menu'));
+    announce('Connection lost');
+    layout();
   }
 
   function layout() {
@@ -197,9 +236,48 @@ export function mount(root, { session, nav, params }) {
   renderShips();
   layout();
   announce(heading);
+
+  if (online) {
+    if (session.connection === 'gone') connectionGone();
+    else if (session.placed[0]) lockForOpponent(); // came back after sending the fleet
+    offs = [
+      session.on('state', ({ next }) => {
+        if (next === 'battle') nav.battle(0);
+        else if (next === 'waiting') nav.online({ session }); // the opponent left: the room is open again
+      }),
+      session.on('connection', (state) => {
+        if (state === 'gone') connectionGone();
+        else if (state === 'lost') {
+          // Ready and Shuffle would be dropped while reconnecting; say so instead of looking dead.
+          // A second 'lost' without 'live' between must keep the first remembered hint.
+          if (savedHint === null) savedHint = hint.textContent;
+          hint.textContent = 'Reconnecting…';
+          shuffleBtn.disabled = true;
+          readyBtn.disabled = true;
+          announce('Reconnecting');
+          layout();
+        } else if (state === 'live') {
+          if (savedHint !== null) {
+            hint.textContent = savedHint;
+            savedHint = null;
+            shuffleBtn.disabled = done;
+            readyBtn.disabled = done;
+            layout();
+          }
+          // Only the resume frame proves my place was lost; an ordinary state frame built before
+          // the server handled it legitimately shows placed[0] false, so those never unlock.
+          if (done && session.phase === 'place0' && !session.placed[0]) unlock();
+        }
+      }),
+      session.on('error', () => { if (done && session.phase === 'place0') unlock(); }),
+    ];
+  }
+
   return {
     destroy() {
       off();
+      offs.forEach((fn) => fn());
+      offs = [];
       leave.destroy();
       drag = null;
     },

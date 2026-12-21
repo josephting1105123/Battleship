@@ -14,6 +14,7 @@ const nameOf = (id) => FLEET.find((f) => f.id === id).name;
 export function mount(root, { session, nav, params = {} }) {
   const seat = params.seat ?? 0;
   const cpu = session.mode === 'cpu';
+  const online = session.mode === 'online';
   const token = makeToken();
 
   let cursor = null;
@@ -24,9 +25,21 @@ export function mount(root, { session, nav, params = {} }) {
   let anims = [];
   let restoreFocus = false;
   let lastShot = null;
+  // Online only: my own socket, and the status line that replaces the turn text while either side is away.
+  let connLost = session.connection === 'lost';
+  let gone = session.connection === 'gone';
+  let overriding = false;
+  let ticker = 0;
+  let chain = Promise.resolve(); // state events play one at a time, in order
+  let offs = [];
 
-  const enemyName = cpu ? 'Enemy' : `Player ${2 - seat}`; // the opponent, as the current player sees them
-  const enemy = createPlate({ interactive: true, name: 'Enemy waters', title: cpu ? 'Enemy waters' : `${enemyName}'s waters` });
+  // The opponent, as the current player sees them.
+  const enemyName = online ? 'Opponent' : (cpu ? 'Enemy' : `Player ${2 - seat}`);
+  const enemy = createPlate({
+    interactive: true,
+    name: online ? 'Opponent waters' : 'Enemy waters',
+    title: cpu ? 'Enemy waters' : `${enemyName}'s waters`,
+  });
   const own = createPlate({ name: 'Your fleet', title: 'Your fleet' });
   enemy.el.classList.add('plate-enemy');
   own.el.classList.add('plate-own');
@@ -42,6 +55,7 @@ export function mount(root, { session, nav, params = {} }) {
     type: 'button', class: 'log-tab', 'aria-expanded': 'false', onclick: () => toggleSheet(),
   }, 'Log', chevron('up'));
   const fireBtn = h('button', { type: 'button', class: 'fire', disabled: true, onclick: onFire }, 'Fire');
+  const menuBtn = h('button', { type: 'button', class: 'btn menu-btn', onclick: () => nav.lobby() }, 'Back to menu');
   const foot = h('div', { class: 'foot' }, h('div', { class: 'foot-left' }, status, logTab), fireBtn);
 
   const tallyRows = new Map();
@@ -144,7 +158,7 @@ export function mount(root, { session, nav, params = {} }) {
   }
 
   // ---- state helpers ----------------------------------------------------
-  const canAim = () => turn === 'player' && !busy && session.phase === 'battle' && !token.cancelled;
+  const canAim = () => turn === 'player' && !busy && session.phase === 'battle' && !token.cancelled && !connLost && !gone;
 
   function refreshInput() {
     const aim = canAim();
@@ -219,12 +233,13 @@ export function mount(root, { session, nav, params = {} }) {
   function incoming(by, x, y, r, shipId) {
     const cell = cellName(x, y);
     const hitId = r === 'sunk' ? shipId : (r === 'hit' ? session.hitShipOnOwnBoard(seat, x, y) : null);
-    const who = cpu ? 'Computer' : `Player ${by + 1}`;
+    const who = online ? 'Opponent' : (cpu ? 'Computer' : `Player ${by + 1}`);
+    const foe = online ? 'OPPONENT' : 'ENEMY';
     let text;
     let speech;
-    if (cpu) {
-      if (r === 'miss') text = `${cell} · ENEMY MISSED`;
-      else if (r === 'hit') text = `${cell} · ENEMY HIT YOUR ${nameOf(hitId).toUpperCase()}`;
+    if (cpu || online) {
+      if (r === 'miss') text = `${cell} · ${foe} MISSED`;
+      else if (r === 'hit') text = `${cell} · ${foe} HIT YOUR ${nameOf(hitId).toUpperCase()}`;
       else text = `${cell} · YOUR ${nameOf(hitId).toUpperCase()} SUNK`;
     } else {
       text = `${who} fired at ${cell} · ${r === 'sunk' ? `YOUR ${nameOf(hitId).toUpperCase()} SUNK` : r.toUpperCase()}`;
@@ -243,7 +258,7 @@ export function mount(root, { session, nav, params = {} }) {
   // ---- log sheet --------------------------------------------------------
   function logRow(e) {
     const mine = e.seat === seat;
-    const who = cpu ? (mine ? 'You' : 'Computer') : `P${e.seat + 1}`;
+    const who = online ? (mine ? 'You' : 'Opp') : (cpu ? (mine ? 'You' : 'Computer') : `P${e.seat + 1}`);
     let what;
     if (e.result === 'miss') what = 'Miss';
     else if (mine) what = e.result === 'sunk' ? `${nameOf(e.shipId)} sunk` : 'Hit';
@@ -321,6 +336,15 @@ export function mount(root, { session, nav, params = {} }) {
     }
   });
 
+  /** Draw my shot's result: the mark, the log, the status line, speech and a buzz. */
+  function showOwnShot(x, y, cell, result, shipId) {
+    syncEnemy(y * SIZE + x);
+    renderLog();
+    setStatus(ownShotText(cell, result, shipId));
+    say(ownShotSpeech(cell, result, shipId));
+    haptic(result);
+  }
+
   async function onFire() {
     if (busy || !cursor || !canAim()) return;
     busy = true;
@@ -337,11 +361,12 @@ export function mount(root, { session, nav, params = {} }) {
       refreshInput();
       return;
     }
-    syncEnemy(y * SIZE + x);
-    renderLog();
-    setStatus(ownShotText(r.cell, r.result, r.shipId));
-    say(ownShotSpeech(r.cell, r.result, r.shipId));
-    haptic(r.result);
+    if (r.pending) {
+      // Online: busy stays on until the server's answer arrives as a state event.
+      setStatus(`${cellName(x, y)} · Firing`);
+      return;
+    }
+    showOwnShot(x, y, r.cell, r.result, r.shipId);
 
     if (r.winner !== null) {
       if (!(await token.sleep(900))) return;
@@ -369,9 +394,19 @@ export function mount(root, { session, nav, params = {} }) {
       refreshInput();
       return;
     }
+    if (!(await showIncoming(m, portrait))) return;
+    busy = false;
+    setTurn('player');
+  }
+
+  /**
+   * Draw the other side's shot at me. Shared by the computer and the online opponent.
+   * Resolves false when the screen went away or the game ended; true when play goes on.
+   */
+  async function showIncoming(m, portrait = isPortrait()) {
     if (portrait) {
       await swingTo('own');
-      if (token.cancelled) return;
+      if (token.cancelled) return false;
     }
     syncOwn(m.y * SIZE + m.x);
     renderLog();
@@ -380,17 +415,104 @@ export function mount(root, { session, nav, params = {} }) {
     say(note.speech);
     haptic(m.result);
 
-    if (!(await token.sleep(180 + (portrait ? 550 : 450)))) return;
+    if (!(await token.sleep(180 + (portrait ? 550 : 450)))) return false;
     if (m.winner !== null) {
       nav.result();
-      return;
+      return false;
     }
     if (focus === 'own') {
       await swingTo('enemy');
-      if (token.cancelled) return;
+      if (token.cancelled) return false;
     }
-    busy = false;
-    setTurn('player');
+    return true;
+  }
+
+  // ---- online ------------------------------------------------------------
+  const opponentAway = () => session.phase === 'battle' && !session.opponent.connected && session.holdUntil !== null;
+
+  function overrideText() {
+    if (gone) return 'Connection lost';
+    if (connLost) return 'Reconnecting…';
+    if (opponentAway()) return `Opponent disconnected · ${Math.max(0, Math.ceil((session.holdUntil - Date.now()) / 1000))}s`;
+    return null;
+  }
+
+  function restoreStatus() {
+    if (turn === 'player') setStatus(cursor ? `${cellName(cursor.x, cursor.y)} · Ready to fire` : 'Tap a cell to aim');
+    else setStatus('Waiting for opponent');
+  }
+
+  /** Show whichever "someone is away" line applies, or put the turn line back when none does. */
+  function applyOverride() {
+    if (token.cancelled) return;
+    const text = overrideText();
+    const countdown = text !== null && !gone && !connLost; // only the hold countdown needs a clock
+    if (countdown && !ticker) ticker = setInterval(applyOverride, 1000);
+    if (!countdown && ticker) {
+      clearInterval(ticker);
+      ticker = 0;
+    }
+    if (text === null) {
+      if (overriding) {
+        overriding = false;
+        restoreStatus();
+      }
+      return;
+    }
+    overriding = true;
+    setStatus(text);
+    if (gone) showMenuButton();
+  }
+
+  function showMenuButton() {
+    if (menuBtn.isConnected) return;
+    fireBtn.replaceWith(menuBtn);
+    announce('Connection lost');
+  }
+
+  /** Set who may shoot from the server's turn. The opponent's turn keeps input off through busy. */
+  function applyTurn(serverTurn) {
+    busy = serverTurn !== 0;
+    setTurn(serverTurn === 0 ? 'player' : 'enemy');
+  }
+
+  /** Redraw everything from the session with no animation. */
+  function resync() {
+    const v = session.view(seat);
+    syncOwn();
+    syncEnemy();
+    renderLog();
+    if (cursor && enemy.stateAt(cursor.x, cursor.y) !== Shot.NONE) {
+      cursor = null;
+      enemy.setCursor(null);
+    }
+    applyTurn(v.turn);
+  }
+
+  async function playState(shot, snap) {
+    if (token.cancelled) return;
+    if (!shot) {
+      if (snap.next === 'over') nav.result(); // the opponent left or timed out
+      else applyOverride();
+      return;
+    }
+    if (shot.by === 0) {
+      showOwnShot(shot.x, shot.y, cellName(shot.x, shot.y), shot.result, shot.shipId);
+      if (snap.winner !== null) {
+        if (!(await token.sleep(900))) return;
+        nav.result();
+        return;
+      }
+    } else if (!(await showIncoming({ x: shot.x, y: shot.y, result: shot.result, shipId: shot.shipId, winner: snap.winner }))) {
+      return;
+    }
+    applyTurn(snap.turn);
+    applyOverride();
+  }
+
+  function queue(job) {
+    // A bug in a job must still surface, but must not stop the shots behind it.
+    chain = chain.then(job).catch((e) => { queueMicrotask(() => { throw e; }); });
   }
 
   // ---- start ------------------------------------------------------------
@@ -401,6 +523,55 @@ export function mount(root, { session, nav, params = {} }) {
   syncEnemy();
   renderLog();
   setTurn('player');
+
+  if (online) {
+    applyTurn(v0.turn);
+    if (v0.turn !== 0) setStatus('Waiting for opponent');
+    applyOverride();
+    offs = [
+      session.on('state', ({ next, shot }) => {
+        if (token.cancelled) return;
+        // Read the turn and winner now: by the time a queued shot plays, newer states may have replaced them.
+        const snap = { next, turn: session.view(seat).turn, winner: session.view(seat).winner };
+        queue(() => playState(shot, snap));
+      }),
+      session.on('error', () => {
+        // Something I sent was refused: put the input back as the server sees it.
+        if (token.cancelled) return;
+        const t = session.view(seat).turn;
+        busy = false;
+        setTurn(t === 0 ? 'player' : 'enemy');
+        setStatus(t === 0 ? 'Tap a cell to aim' : 'Waiting for opponent');
+        refreshInput();
+      }),
+      session.on('connection', (state) => {
+        if (token.cancelled) return;
+        if (state === 'lost') {
+          connLost = true;
+          cursor = null;
+          enemy.setCursor(null);
+          refreshInput();
+          applyOverride();
+        } else if (state === 'gone') {
+          gone = true;
+          cursor = null;
+          enemy.setCursor(null);
+          refreshInput();
+          applyOverride();
+        } else if (state === 'live') {
+          connLost = false;
+          queue(() => {
+            if (token.cancelled) return;
+            if (session.phase === 'over') nav.result();
+            else {
+              resync();
+              applyOverride();
+            }
+          });
+        }
+      }),
+    ];
+  }
 
   if (params.pulse) {
     const p = params.pulse;
@@ -415,6 +586,10 @@ export function mount(root, { session, nav, params = {} }) {
   return {
     destroy() {
       token.cancel();
+      offs.forEach((fn) => fn());
+      offs = [];
+      clearInterval(ticker);
+      ticker = 0;
       leave.destroy();
       anims.forEach((a) => a.cancel());
       anims = [];

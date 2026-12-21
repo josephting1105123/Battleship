@@ -153,6 +153,8 @@ h1 {
 .btn:active { transform: translateY(1px); }
 .btn.primary { background: var(--grit), var(--paint); color: var(--hull); }
 .btn:disabled { cursor: default; color: rgba(242, 241, 236, 0.5); }
+/* Pale text on the pale primary fill is unreadable, so a disabled primary drops to the deck plate. */
+.btn.primary:disabled { background: var(--grit), var(--deck); color: rgba(242, 241, 236, 0.55); }
 .btn:disabled:active { transform: none; }
 .btn-note {
   font: 500 14px/1.1 var(--f-body);
@@ -208,6 +210,50 @@ h1 {
 @media (orientation: landscape) {
   .lobby { flex-direction: row; gap: 40px; }
   .wordmark { font-size: clamp(56px, 15vw, 120px); }
+}
+
+/* ---- online room (the lobby layout, with Leave pinned top left) -------- */
+
+.online .leave {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top));
+  left: max(8px, env(safe-area-inset-left));
+  color: var(--paint);
+}
+/* The room code stands in for the wordmark: big enough to read across a table. */
+.online .wordmark.code {
+  font-size: clamp(44px, 17vw, 96px);
+  letter-spacing: 0.14em;
+  margin-right: -0.14em;
+}
+.code-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 64px;
+  padding: 0 0 0 0.3em;
+  border: 0;
+  border-radius: 3px;
+  background: var(--hull);
+  color: var(--paint);
+  font: 800 36px/1 var(--f-stencil);
+  letter-spacing: 0.3em;
+  text-align: center;
+  text-transform: uppercase;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--line);
+}
+.code-input::placeholder { color: rgba(242, 241, 236, 0.3); }
+.room-line {
+  margin: 0;
+  font: 600 20px/1.25 var(--f-label);
+  letter-spacing: 0.04em;
+  color: var(--paint);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.room-error { padding: 4px 0 6px; }
+
+@media (orientation: landscape) {
+  .online .wordmark.code { font-size: clamp(40px, 11vw, 88px); }
 }
 
 /* ---- cover ------------------------------------------------------------ */
@@ -639,6 +685,7 @@ h1 {
   cursor: pointer;
   transition: background-color 180ms var(--ease), color 180ms var(--ease);
 }
+.menu-btn { grid-area: fire; min-height: 56px; padding: 0 12px; font-size: 18px; }
 .fire:disabled { cursor: default; }
 .fire.armed { background: var(--grit), var(--amber); color: var(--hull); }
 .fire.armed:active { transform: translateY(1px); }
@@ -810,6 +857,16 @@ h1 {
   text-align: center;
 }
 .stat-line + .stat-line { margin-top: 2px; }
+.result-note,
+.result-ask {
+  margin: 8px 0 0;
+  font: 600 16px/1.25 var(--f-label);
+  letter-spacing: 0.04em;
+  color: var(--paint);
+  text-align: center;
+}
+.result-ask { margin: 0; }
+.result-ask:empty { display: none; }
 .fleets {
   display: flex;
   flex-direction: column;

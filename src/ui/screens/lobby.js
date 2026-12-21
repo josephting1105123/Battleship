@@ -65,9 +65,7 @@ export function mount(root, { nav }) {
       group,
       h('button', { type: 'button', class: 'btn primary', onclick: () => start('cpu') }, 'Play the computer'),
       h('button', { type: 'button', class: 'btn', onclick: () => start('local') }, 'Pass and play'),
-      h('button', { type: 'button', class: 'btn', disabled: true },
-        h('span', null, 'Online room'),
-        h('span', { class: 'btn-note' }, 'Coming next'))));
+      h('button', { type: 'button', class: 'btn', onclick: () => nav.online() }, 'Online room')));
 
   root.append(el);
   select(skill);
