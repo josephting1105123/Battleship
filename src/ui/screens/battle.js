@@ -102,19 +102,28 @@ export function mount(root, { session, nav, params = {} }) {
   function layout() {
     anims.forEach((a) => a.cancel());
     anims = [];
-    // Desktop shows the log as a panel in the left column (its parent stays .mid); elsewhere it is
-    // the bottom sheet.
+    // Desktop shows the log as a panel in the right column (its parent stays .mid) with the status
+    // and Fire at its bottom; elsewhere it is the bottom sheet and .foot stays in .mid.
     const desktop = isDesktop();
     const logHome = desktop ? midCol : el;
-    if (sheet.parentElement !== logHome) {
-      const hadFocus = sheet.contains(document.activeElement);
-      logHome.append(sheet);
-      sheetOpen = false;
-      sheet.classList.remove('open');
-      sheet.setAttribute('aria-hidden', String(!desktop));
-      logTab.setAttribute('aria-expanded', 'false');
-      // The move drops focus to <body>; hand it to a control that is still on show.
-      if (hadFocus) (desktop ? leaveBtn : logTab).focus({ preventScroll: true });
+    const footHome = desktop ? sheet : midCol;
+    if (sheet.parentElement !== logHome || foot.parentElement !== footHome) {
+      const active = document.activeElement;
+      const inSheet = sheet.contains(active) && !foot.contains(active);
+      // .foot moves first, so on phones it is out of the sheet and back at the end of .mid.
+      footHome.append(foot);
+      if (sheet.parentElement !== logHome) {
+        logHome.append(sheet);
+        sheetOpen = false;
+        sheet.classList.remove('open');
+        sheet.setAttribute('aria-hidden', String(!desktop));
+        logTab.setAttribute('aria-expanded', 'false');
+      }
+      // The moves drop focus to <body>; give it back, or hand it to a control that is still on show.
+      if (active === fireBtn || active === menuBtn) active.focus({ preventScroll: true });
+      else if (inSheet || (desktop && active === logTab)) {
+        (desktop ? leaveBtn : logTab).focus({ preventScroll: true });
+      }
     }
     const box = contentBox(el);
     let a;
@@ -142,6 +151,7 @@ export function mount(root, { session, nav, params = {} }) {
       b = mini;
       el.style.setProperty('--side', `${side}px`);
       el.style.setProperty('--plate-h', `${plateSize(cell, false, HEAD_DESKTOP).h}px`);
+      el.style.setProperty('--mini-h', `${plateSize(mini, false, HEAD_DESKTOP).h}px`);
     } else {
       const { cell, mid } = battleSizes(box.w, box.h, false);
       a = cell;

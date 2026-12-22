@@ -916,8 +916,8 @@ h1 {
   .place-title { font-size: 36px; }
   .hint { font-size: 16px; }
 
-  /* Ships left and log on the left, the enemy board in the middle, own fleet and Fire on the right.
-     The spacing mirrors the desktop constants in plate.js. */
+  /* Ships left on the left, the enemy board in the middle, own fleet on the right with the log card
+     (Fire at its bottom) under it. The spacing mirrors the desktop constants in plate.js. */
   .battle {
     grid-template-areas: none;
     grid-template-columns: var(--side) auto var(--side);
@@ -976,28 +976,29 @@ h1 {
   .tally-head { font-size: 17px; }
   .tally-row { font-size: 17px; justify-self: start; }
 
+  /* Status and Fire sit at the bottom of the log card (.foot is moved inside .sheet). */
   .foot {
     display: flex;
+    flex: none;
     flex-direction: column;
-    gap: 10px;
-    grid-column: 3;
-    grid-row: 2;
-    align-self: end;
+    gap: 8px;
+    padding: 0 10px 10px;
+    border-top: 1px solid var(--line);
   }
   /* DOM order is right: status, then Fire or Back to menu. */
   .status, .fire, .menu-btn { order: 0; }
   /* Room for two lines, so Fire never shifts. */
-  .status { min-height: 46px; font-size: 19px; text-align: center; }
+  .status { min-height: 42px; font-size: 17px; text-align: center; display: grid; align-content: center; }
   .fire, .menu-btn { width: 100%; min-height: 64px; }
   .fire { font-size: 32px; }
   .log-tab { display: none; }
 
-  /* The log is a permanent panel under the ships-left list, not a sheet. */
+  /* The log is a permanent panel under the mini-map, not a sheet. */
   .mid .sheet {
-    grid-column: 1;
+    grid-column: 3;
     grid-row: 2;
     align-self: stretch;
-    margin-top: calc(148px + 14px);
+    margin-top: calc(var(--mini-h) + 12px);
     position: static;
     width: auto;
     min-height: 0;
@@ -1017,6 +1018,8 @@ h1 {
   }
   .mid .sheet-tab { display: none; }
   .mid .sheet-list {
+    flex: 1 1 0;
+    min-height: 0;
     padding: 0 8px 8px;
     scrollbar-width: thin;
     scrollbar-color: var(--deck) transparent;

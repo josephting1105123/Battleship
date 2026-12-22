@@ -12,8 +12,8 @@ test('battleSizes keeps phone landscape sizes', () => {
 
 test('battleSizes on desktop fills the box without overflowing it', () => {
   const cases = [
-    [984, 504, 38, 220, 19],
-    [1264, 543, 41, 253, 22],
+    [984, 504, 38, 220, 13],
+    [1264, 543, 41, 253, 16],
     [1904, 1064, 80, 300, 27],
     [1424, 884, 73, 285, 25],
     [1350, 634, 50, 270, 24],
@@ -29,7 +29,7 @@ test('battleSizes on desktop fills the box without overflowing it', () => {
     assert.ok(2 * side + plate.w + 40 <= boxW, `${at}: too wide`);
     assert.ok(plate.h + 66 <= boxH, `${at}: too tall`);
     assert.ok(map.w <= side, `${at}: mini-map too wide`);
-    assert.ok(map.h + 134 <= plate.h, `${at}: mini-map runs into the status`);
+    assert.ok(map.h + 252 <= plate.h, `${at}: mini-map leaves the log card too short`);
   }
 });
 
@@ -48,9 +48,11 @@ test('app.css has one desktop block, gated like isDesktop()', () => {
   assert.ok(block.includes('grid-template-rows: 56px var(--plate-h)'));
   // The rest of what battleSizes reserves: row gap, status, foot gap, Fire.
   assert.ok(block.includes('row-gap: 10px'));
-  assert.match(block, /\.status\s*\{[^}]*min-height:\s*46px/);
-  assert.match(block, /\.foot\s*\{[^}]*gap:\s*10px/);
+  assert.match(block, /\.status\s*\{[^}]*min-height:\s*42px/);
+  assert.match(block, /\.foot\s*\{[^}]*gap:\s*8px/);
+  assert.match(block, /\.mid \.sheet\s*\{[^}]*grid-column:\s*3/);
   assert.match(block, /\.fire,\s*\.menu-btn\s*\{[^}]*min-height:\s*64px/);
   assert.match(block, /\.tally-row\s*\{[^}]*justify-self:\s*start/);
   assert.match(block, /\.battle \.plate-own\s*\{[^}]*--cell:\s*var\(--cell-b\)/);
+  assert.match(block, /margin-top:\s*calc\(var\(--mini-h\) \+ 12px\)/);
 });
