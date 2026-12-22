@@ -53,6 +53,21 @@ export function isPortrait() {
   return window.matchMedia('(orientation: portrait)').matches;
 }
 
+/** Laptop and desktop screens. app.css repeats this query word for word. */
+export const DESKTOP_QUERY = '(orientation: landscape) and (min-width: 1000px) and (min-height: 520px)';
+
+export function isDesktop() {
+  return window.matchMedia(DESKTOP_QUERY).matches;
+}
+
+/** A mouse or trackpad is the primary pointer. */
+export function hasMouse() {
+  return window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+}
+
+/** The verb for player-facing text. */
+export const tapWord = () => (hasMouse() ? 'Click' : 'Tap');
+
 export function vibrate(pattern) {
   try {
     if (typeof navigator.vibrate === 'function') navigator.vibrate(pattern);

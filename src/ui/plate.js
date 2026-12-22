@@ -10,6 +10,8 @@ const COLS = 'ABCDEFGHIJ';
 
 /** Height of the title strip on a titled plate (see .plate-head in the CSS). */
 export const HEAD = 16;
+/** The same strip on desktop (see the desktop block in the CSS). */
+export const HEAD_DESKTOP = 22;
 
 /** Outer size of a plate for a given cell size. Mirrors the CSS (rim, padding, title strip). */
 export function plateSize(cell, compact = false, head = 0) {
@@ -25,6 +27,17 @@ export function fitCell(maxW, maxH, compact = false, lo = 12, hi = 48, head = 0)
     if (size.w <= maxW && size.h <= maxH) return c;
   }
   return lo;
+}
+
+/** Cell size and middle column width for the side-by-side battle layout in a boxW x boxH space. */
+export function battleSizes(boxW, boxH, desktop) {
+  const mid = Math.round(desktop
+    ? Math.min(300, Math.max(220, boxW * 0.14))
+    : Math.min(190, Math.max(150, boxW * 0.24)));
+  const cell = desktop
+    ? fitCell((boxW - mid - 16 * 2) / 2, boxH, false, 12, 80, HEAD_DESKTOP)
+    : fitCell((boxW - mid - 8 * 3) / 2, boxH, false, 12, 56, HEAD);
+  return { cell, mid };
 }
 
 /** title: optional stencil header strip on the plate's rim. */
@@ -208,7 +221,7 @@ export function createPlate({ interactive = false, name = 'Waters', title = null
       grid.addEventListener('click', (event) => {
         const cell = event.target.closest?.('.cell');
         if (!cell || cell.dataset.x === undefined) return;
-        fn(Number(cell.dataset.x), Number(cell.dataset.y));
+        fn(Number(cell.dataset.x), Number(cell.dataset.y), event);
       });
     },
   };

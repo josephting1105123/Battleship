@@ -44,7 +44,7 @@ naval look rather than a toy one, playable in one hand in portrait.
   alternate one shot per turn; a ship is named only when it sinks.
 - The rules engine (`src/engine/rules.js`) is shared with the server and must stay import-free.
 - Aiming cells are about 30-35px on a phone, under the 44px touch target, so firing is two steps:
-  select a cell, then Fire.
+  select a cell, then Fire. With a mouse, a second click on the aimed cell also fires.
 - Salvo variant (several shots per turn) is not in v1.
 - Undecided: the source of the ship images (user-generated, public-domain Navy photos, or 3D
   renders). Until then the UI uses placeholder hull shapes.

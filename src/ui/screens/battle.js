@@ -1,7 +1,7 @@
 import {
-  h, announce, contentBox, isPortrait, onResize, reducedMotion, vibrate, makeToken, EASE,
+  h, announce, contentBox, hasMouse, isDesktop, isPortrait, onResize, reducedMotion, tapWord, vibrate, makeToken, EASE,
 } from '../dom.js';
-import { createPlate, fitCell, plateSize, HEAD } from '../plate.js';
+import { createPlate, battleSizes, plateSize, HEAD, HEAD_DESKTOP } from '../plate.js';
 import { makeLeaveControl, chevron } from '../leave.js';
 import { shipIcon, placementFromShip } from '../ships.js';
 import { FLEET, SIZE, Shot, cellName } from '../../engine/rules.js';
@@ -9,6 +9,11 @@ import { FLEET, SIZE, Shot, cellName } from '../../engine/rules.js';
 const GAP = 8;
 const SWING_MS = 280;
 const nameOf = (id) => FLEET.find((f) => f.id === id).name;
+
+/** Whether a click on (x, y) fires: only a real mouse click (detail 0 is the keyboard's) on the aimed cell. */
+export function firesOnClick(cursor, x, y, detail, mouse) {
+  return mouse && detail > 0 && cursor !== null && cursor.x === x && cursor.y === y;
+}
 
 /** params: {seat, pulse?: {x, y, by, result, shipId}} */
 export function mount(root, { session, nav, params = {} }) {
@@ -18,6 +23,8 @@ export function mount(root, { session, nav, params = {} }) {
   const token = makeToken();
 
   let cursor = null;
+  // What the last press came from: a laptop can have both a mouse and a touchscreen.
+  let mouseInput = hasMouse();
   let busy = false;
   let turn = 'player';
   let focus = 'enemy';
@@ -50,7 +57,7 @@ export function mount(root, { session, nav, params = {} }) {
   const strip = h('header', { class: 'strip' }, h('div', { class: 'strip-text' }, word1, ' ', word2));
   const leave = makeLeaveControl({ confirm: true, onLeave: () => nav.lobby() });
   const leaveBtn = leave.el;
-  const status = h('p', { class: 'status' }, 'Tap a cell to aim');
+  const status = h('p', { class: 'status' }, `${tapWord()} a cell to aim`);
   const logTab = h('button', {
     type: 'button', class: 'log-tab', 'aria-expanded': 'false', onclick: () => toggleSheet(),
   }, 'Log', chevron('up'));
@@ -75,9 +82,9 @@ export function mount(root, { session, nav, params = {} }) {
   }, 'Log', chevron('down'));
   const sheet = h('div', { class: 'sheet', 'aria-hidden': 'true' }, sheetTab, sheetList);
 
+  const midCol = h('div', { class: 'mid' }, leaveBtn, strip, tally, foot);
   const el = h('section', { class: 'screen battle', 'data-turn': 'player', 'data-focus': 'enemy' },
-    h('div', { class: 'mid' }, leaveBtn, strip, tally, foot),
-    enemy.el, own.el, sheet);
+    midCol, enemy.el, own.el, sheet);
   root.append(el);
 
   // ---- layout -----------------------------------------------------------
@@ -95,6 +102,19 @@ export function mount(root, { session, nav, params = {} }) {
   function layout() {
     anims.forEach((a) => a.cancel());
     anims = [];
+    // Desktop keeps the log as a panel in the middle column; elsewhere it is the bottom sheet.
+    const desktop = isDesktop();
+    const logHome = desktop ? midCol : el;
+    if (sheet.parentElement !== logHome) {
+      const hadFocus = sheet.contains(document.activeElement);
+      logHome.append(sheet);
+      sheetOpen = false;
+      sheet.classList.remove('open');
+      sheet.setAttribute('aria-hidden', String(!desktop));
+      logTab.setAttribute('aria-expanded', 'false');
+      // The move drops focus to <body>; hand it to a control that is still on show.
+      if (hadFocus) (desktop ? leaveBtn : logTab).focus({ preventScroll: true });
+    }
     const box = contentBox(el);
     let a;
     let b;
@@ -116,10 +136,11 @@ export function mount(root, { session, nav, params = {} }) {
       if (!found) { a = 14; b = 8; }
       el.style.setProperty('--small-w', `${plateSize(b, true, HEAD).w}px`);
     } else {
-      const mid = Math.round(Math.min(190, Math.max(150, box.w * 0.24)));
-      a = fitCell((box.w - mid - GAP * 3) / 2, box.h, false, 12, 56, HEAD);
-      b = a;
+      const { cell, mid } = battleSizes(box.w, box.h, desktop);
+      a = cell;
+      b = cell;
       el.style.setProperty('--mid', `${mid}px`);
+      if (desktop) el.style.setProperty('--plate-h', `${plateSize(cell, false, HEAD_DESKTOP).h}px`);
     }
     el.style.setProperty('--cell-a', `${a}px`);
     el.style.setProperty('--cell-b', `${b}px`);
@@ -279,6 +300,7 @@ export function mount(root, { session, nav, params = {} }) {
   }
 
   function toggleSheet(force) {
+    if (sheet.parentElement === midCol) return; // desktop: the log is always on show
     sheetOpen = force ?? !sheetOpen;
     sheet.classList.toggle('open', sheetOpen);
     sheet.setAttribute('aria-hidden', String(!sheetOpen));
@@ -292,21 +314,30 @@ export function mount(root, { session, nav, params = {} }) {
   document.addEventListener('pointerdown', onOutside);
 
   // ---- input ------------------------------------------------------------
+  const aimedStatus = (x, y) => `${cellName(x, y)} · ${mouseInput ? 'Click again or Fire' : 'Ready to fire'}`;
+
   function aim(x, y) {
     if (!canAim() || enemy.stateAt(x, y) !== Shot.NONE) return false;
     cursor = { x, y };
     enemy.setCursor(x, y);
-    setStatus(`${cellName(x, y)} · Ready to fire`);
+    setStatus(aimedStatus(x, y));
     announce(`${cellName(x, y)}, aimed`);
     refreshInput();
     return true;
   }
 
-  enemy.onCell((x, y) => { aim(x, y); });
+  enemy.grid.addEventListener('pointerdown', (event) => {
+    if (event.button === 0) mouseInput = event.pointerType === 'mouse';
+  });
+  enemy.onCell((x, y, event) => {
+    if (firesOnClick(cursor, x, y, event.detail, mouseInput)) onFire();
+    else aim(x, y);
+  });
 
   enemy.grid.addEventListener('keydown', (event) => {
     const cell = event.target.closest?.('.cell');
     if (!cell) return;
+    mouseInput = false; // keyboard aiming keeps the keyboard wording; a pointerdown sets it back
     const x = Number(cell.dataset.x);
     const y = Number(cell.dataset.y);
     const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
@@ -317,7 +348,7 @@ export function mount(root, { session, nav, params = {} }) {
       const ny = Math.min(SIZE - 1, Math.max(0, y + step[1]));
       enemy.focusCell(nx, ny);
       if (!aim(nx, ny)) {
-        if (cursor) setStatus('Tap a cell to aim');
+        if (cursor) setStatus(`${tapWord()} a cell to aim`);
         cursor = null;
         enemy.setCursor(null);
         enemy.setFocusable(nx, ny);
@@ -357,7 +388,7 @@ export function mount(root, { session, nav, params = {} }) {
     const r = session.fire(seat, x, y);
     if (r.error) {
       busy = false;
-      setStatus('Tap a cell to aim');
+      setStatus(`${tapWord()} a cell to aim`);
       refreshInput();
       return;
     }
@@ -438,7 +469,7 @@ export function mount(root, { session, nav, params = {} }) {
   }
 
   function restoreStatus() {
-    if (turn === 'player') setStatus(cursor ? `${cellName(cursor.x, cursor.y)} · Ready to fire` : 'Tap a cell to aim');
+    if (turn === 'player') setStatus(cursor ? aimedStatus(cursor.x, cursor.y) : `${tapWord()} a cell to aim`);
     else setStatus('Waiting for opponent');
   }
 
@@ -541,7 +572,7 @@ export function mount(root, { session, nav, params = {} }) {
         const t = session.view(seat).turn;
         busy = false;
         setTurn(t === 0 ? 'player' : 'enemy');
-        setStatus(t === 0 ? 'Tap a cell to aim' : 'Waiting for opponent');
+        setStatus(t === 0 ? `${tapWord()} a cell to aim` : 'Waiting for opponent');
         refreshInput();
       }),
       session.on('connection', (state) => {

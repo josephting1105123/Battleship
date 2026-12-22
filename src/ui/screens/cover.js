@@ -1,4 +1,4 @@
-import { h, announce } from '../dom.js';
+import { h, announce, tapWord } from '../dom.js';
 
 /** Full-screen hand-over cover for pass-and-play. params: {player, then} */
 export function mount(root, { params }) {
@@ -16,14 +16,14 @@ export function mount(root, { params }) {
     if (event.repeat) event.preventDefault();
   };
 
-  const sub = h('span', { class: 'cover-sub' }, 'Tap when ready');
+  const sub = h('span', { class: 'cover-sub' }, `${tapWord()} when ready`);
   const el = h('button', { type: 'button', class: 'cover', onclick: proceed, onkeydown: onKeydown },
     h('span', { class: 'cover-title' }, `Pass to Player\u00a0${params.player + 1}`),
     sub);
   let hintTimer = 0;
 
   root.append(el);
-  announce(`Pass to ${name}. Tap when ready.`);
+  announce(`Pass to ${name}. ${tapWord()} when ready.`);
   el.focus({ preventScroll: true });
   return {
     destroy() { clearTimeout(hintTimer); },
@@ -32,7 +32,7 @@ export function mount(root, { params }) {
       sub.textContent = 'Go back again to leave';
       announce('Go back again to leave');
       clearTimeout(hintTimer);
-      hintTimer = setTimeout(() => { sub.textContent = 'Tap when ready'; }, 3000);
+      hintTimer = setTimeout(() => { sub.textContent = `${tapWord()} when ready`; }, 3000);
       return true;
     },
   };

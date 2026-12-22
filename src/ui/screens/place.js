@@ -1,4 +1,6 @@
-import { h, announce, contentBox, isPortrait, onResize, reducedMotion, EASE } from '../dom.js';
+import {
+  h, announce, contentBox, isDesktop, isPortrait, onResize, reducedMotion, tapWord, EASE,
+} from '../dom.js';
 import { createPlate, fitCell } from '../plate.js';
 import { makeLeaveControl } from '../leave.js';
 import { shipGroup, shipTransform } from '../ships.js';
@@ -39,7 +41,7 @@ export function mount(root, { session, nav, params }) {
   const shuffleBtn = h('button', { type: 'button', class: 'btn', onclick: shuffle }, 'Shuffle');
   const readyBtn = h('button', { type: 'button', class: 'btn primary', onclick: ready }, 'Ready');
   const actions = h('div', { class: 'actions' }, shuffleBtn, readyBtn);
-  const hint = h('p', { class: 'hint' }, 'Drag a ship to move it. Tap to rotate.');
+  const hint = h('p', { class: 'hint' }, `Drag a ship to move it. ${tapWord()} to rotate.`);
   const el = h('section', { class: 'screen place' },
     h('div', { class: 'place-side' }, leave.el, title, actions, hint),
     h('div', { class: 'place-plate' }, plate.el));
@@ -117,6 +119,7 @@ export function mount(root, { session, nav, params }) {
       startX: event.clientX, startY: event.clientY, grabX: gx - cur.x, grabY: gy - cur.y,
       moved: false, ok: true,
     };
+    plate.el.classList.add('dragging'); // grabbing cursor; :active is lost when the ship is re-appended
     plate.shipLayer.append(group); // draw the dragged ship above the others
     group.setPointerCapture(event.pointerId);
     group.focus({ preventScroll: true });
@@ -141,6 +144,7 @@ export function mount(root, { session, nav, params }) {
     if (!drag || event.pointerId !== drag.pointerId) return;
     const d = drag;
     drag = null;
+    plate.el.classList.remove('dragging');
     d.group.classList.remove('invalid');
     if (!d.moved) {
       tryRotate(d.group, d.id);
@@ -156,6 +160,7 @@ export function mount(root, { session, nav, params }) {
     if (!drag || event.pointerId !== drag.pointerId) return;
     const d = drag;
     drag = null;
+    plate.el.classList.remove('dragging');
     d.group.classList.remove('invalid');
     d.group.setAttribute('transform', shipTransform(d.orig));
   }
@@ -204,7 +209,7 @@ export function mount(root, { session, nav, params }) {
     done = false;
     shuffleBtn.disabled = false;
     readyBtn.disabled = false;
-    hint.textContent = 'Drag a ship to move it. Tap to rotate.';
+    hint.textContent = `Drag a ship to move it. ${tapWord()} to rotate.`;
     announce('Place your fleet again');
     layout();
   }
@@ -212,6 +217,7 @@ export function mount(root, { session, nav, params }) {
   function connectionGone() {
     done = true;
     drag = null;
+    plate.el.classList.remove('dragging');
     shuffleBtn.disabled = true;
     readyBtn.disabled = true;
     hint.textContent = 'Connection lost';
@@ -226,6 +232,9 @@ export function mount(root, { session, nav, params }) {
     if (isPortrait()) {
       const free = box.h - title.offsetHeight - actions.offsetHeight - hint.offsetHeight - GAP * 3;
       c = fitCell(box.w, free, false, 12, 44);
+    } else if (isDesktop()) {
+      // The 320 px side column and its 40 px gap (see the desktop block in the CSS).
+      c = fitCell(box.w - 320 - 40, box.h, false, 12, 72);
     } else {
       c = fitCell(box.w - SIDE - GAP * 2, box.h, false, 12, 56);
     }

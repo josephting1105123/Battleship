@@ -59,7 +59,8 @@ Card Games test compares a hash stamped in the copy's header so a stale copy fai
 
 Aiming cell size on a 390px-wide phone is about 35px in portrait and about 30px in landscape with
 the browser bar showing. Both are under the 44px touch target, so aiming is **tap a cell to lock the
-crosshair, then press Fire**. Never fire on the first tap.
+crosshair, then press Fire**. Never fire on the first tap. With a mouse, a second click on the aimed
+cell also fires.
 
 | Screen | Portrait | Landscape |
 |---|---|---|
@@ -71,7 +72,8 @@ crosshair, then press Fire**. Never fire on the first tap.
 Placement: drag a ship from the tray onto the grid, tap a placed ship to rotate it (pivots on its
 first cell, refuses if it would leave the grid or overlap), "Random" fills the fleet legally.
 
-Layout switches on `(orientation: landscape)` and a height check, not on user-agent sniffing.
+Layout switches on `(orientation: landscape)` and a height check, not on user-agent sniffing. The
+desktop layout applies to landscape windows of at least 1000x520.
 The manifest sets no `orientation`, so the installed app rotates freely.
 
 ## Look: realistic, slight high tech

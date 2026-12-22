@@ -1,4 +1,4 @@
-import { h, announce, contentBox, isPortrait, onResize } from '../dom.js';
+import { h, announce, contentBox, isDesktop, isPortrait, onResize } from '../dom.js';
 import { createPlate, fitCell, plateSize } from '../plate.js';
 import { placementFromShip } from '../ships.js';
 
@@ -88,6 +88,9 @@ export function mount(root, { session, nav }) {
     if (isPortrait()) {
       const free = box.h - head.offsetHeight - actions.offsetHeight - GAP * 2;
       c = fitCell(box.w, (free - GAP) / 2 - CAPTION, true, 10, 56);
+    } else if (isDesktop()) {
+      // 300 px column, 24 px column gap, 12 px between plates; 26 = caption plus the figure gap.
+      c = fitCell((box.w - 300 - 24 - 12) / 2, box.h - 26, true, 10, 64);
     } else {
       const w = box.w - SIDE - GAP;
       c = fitCell((w - GAP) / 2, box.h - CAPTION, true, 10, 56);
