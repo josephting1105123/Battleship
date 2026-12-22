@@ -102,7 +102,8 @@ export function mount(root, { session, nav, params = {} }) {
   function layout() {
     anims.forEach((a) => a.cancel());
     anims = [];
-    // Desktop keeps the log as a panel in the middle column; elsewhere it is the bottom sheet.
+    // Desktop shows the log as a panel in the left column (its parent stays .mid); elsewhere it is
+    // the bottom sheet.
     const desktop = isDesktop();
     const logHome = desktop ? midCol : el;
     if (sheet.parentElement !== logHome) {
@@ -135,12 +136,17 @@ export function mount(root, { session, nav, params = {} }) {
       }
       if (!found) { a = 14; b = 8; }
       el.style.setProperty('--small-w', `${plateSize(b, true, HEAD).w}px`);
+    } else if (desktop) {
+      const { cell, side, mini } = battleSizes(box.w, box.h, true);
+      a = cell;
+      b = mini;
+      el.style.setProperty('--side', `${side}px`);
+      el.style.setProperty('--plate-h', `${plateSize(cell, false, HEAD_DESKTOP).h}px`);
     } else {
-      const { cell, mid } = battleSizes(box.w, box.h, desktop);
+      const { cell, mid } = battleSizes(box.w, box.h, false);
       a = cell;
       b = cell;
       el.style.setProperty('--mid', `${mid}px`);
-      if (desktop) el.style.setProperty('--plate-h', `${plateSize(cell, false, HEAD_DESKTOP).h}px`);
     }
     el.style.setProperty('--cell-a', `${a}px`);
     el.style.setProperty('--cell-b', `${b}px`);

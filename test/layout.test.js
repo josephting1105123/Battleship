@@ -12,20 +12,24 @@ test('battleSizes keeps phone landscape sizes', () => {
 
 test('battleSizes on desktop fills the box without overflowing it', () => {
   const cases = [
-    [984, 504, 33, 220],
-    [1264, 543, 46, 220],
-    [1904, 1064, 74, 267],
-    [1424, 884, 54, 220],
-    [1350, 634, 50, 220],
-    [1008, 752, 34, 220],
-    [2544, 1424, 80, 300],
+    [984, 504, 38, 220, 19],
+    [1264, 543, 41, 253, 22],
+    [1904, 1064, 80, 300, 27],
+    [1424, 884, 73, 285, 25],
+    [1350, 634, 50, 270, 24],
+    [1008, 752, 48, 220, 19],
+    [2544, 1424, 80, 300, 27],
+    [1520, 714, 57, 300, 27],
   ];
-  for (const [boxW, boxH, cell, mid] of cases) {
+  for (const [boxW, boxH, cell, side, mini] of cases) {
     const at = `${boxW}x${boxH}`;
-    assert.deepEqual(battleSizes(boxW, boxH, true), { cell, mid }, at);
+    assert.deepEqual(battleSizes(boxW, boxH, true), { cell, side, mini }, at);
     const plate = plateSize(cell, false, HEAD_DESKTOP);
-    assert.ok(2 * plate.w + mid + 32 <= boxW, `${at}: too wide`);
-    assert.ok(plate.h <= boxH, `${at}: too tall`);
+    const map = plateSize(mini, false, HEAD_DESKTOP);
+    assert.ok(2 * side + plate.w + 40 <= boxW, `${at}: too wide`);
+    assert.ok(plate.h + 66 <= boxH, `${at}: too tall`);
+    assert.ok(map.w <= side, `${at}: mini-map too wide`);
+    assert.ok(map.h + 134 <= plate.h, `${at}: mini-map runs into the status`);
   }
 });
 
@@ -40,5 +44,13 @@ test('app.css has one desktop block, gated like isDesktop()', () => {
   assert.ok(start < reducedMotion);
   const block = css.slice(start, reducedMotion);
   assert.ok(block.includes(`--head: ${HEAD_DESKTOP}px`));
-  assert.ok(block.includes('column-gap: 16px'));
+  assert.ok(block.includes('column-gap: 20px'));
+  assert.ok(block.includes('grid-template-rows: 56px var(--plate-h)'));
+  // The rest of what battleSizes reserves: row gap, status, foot gap, Fire.
+  assert.ok(block.includes('row-gap: 10px'));
+  assert.match(block, /\.status\s*\{[^}]*min-height:\s*46px/);
+  assert.match(block, /\.foot\s*\{[^}]*gap:\s*10px/);
+  assert.match(block, /\.fire,\s*\.menu-btn\s*\{[^}]*min-height:\s*64px/);
+  assert.match(block, /\.tally-row\s*\{[^}]*justify-self:\s*start/);
+  assert.match(block, /\.battle \.plate-own\s*\{[^}]*--cell:\s*var\(--cell-b\)/);
 });

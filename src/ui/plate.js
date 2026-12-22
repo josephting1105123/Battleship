@@ -29,14 +29,28 @@ export function fitCell(maxW, maxH, compact = false, lo = 12, hi = 48, head = 0)
   return lo;
 }
 
-/** Cell size and middle column width for the side-by-side battle layout in a boxW x boxH space. */
+// Desktop battle spacing. The desktop block in app.css mirrors these numbers.
+const COL_GAP_DESKTOP = 20; // between the three columns
+const HEADING_ROW_DESKTOP = 56; // turn heading above the enemy board
+const ROW_GAP_DESKTOP = 10; // between the heading row and the boards
+const UNDER_MINI_DESKTOP = 134; // status 46 + gap 10 + Fire 64 + 14 clearance
+
+/**
+ * Battle layout sizes in a boxW x boxH space. Phone landscape: two equal boards and a middle column,
+ * `{ cell, mid }`. Desktop: two side columns around one big board, `{ cell, side, mini }`, where
+ * `mini` is the cell size of the player's own mini-map.
+ */
 export function battleSizes(boxW, boxH, desktop) {
-  const mid = Math.round(desktop
-    ? Math.min(300, Math.max(220, boxW * 0.14))
-    : Math.min(190, Math.max(150, boxW * 0.24)));
-  const cell = desktop
-    ? fitCell((boxW - mid - 16 * 2) / 2, boxH, false, 12, 80, HEAD_DESKTOP)
-    : fitCell((boxW - mid - 8 * 3) / 2, boxH, false, 12, 56, HEAD);
+  if (desktop) {
+    const side = Math.round(Math.min(300, Math.max(220, boxW * 0.2)));
+    const cell = fitCell(boxW - 2 * side - 2 * COL_GAP_DESKTOP,
+      boxH - HEADING_ROW_DESKTOP - ROW_GAP_DESKTOP, false, 12, 80, HEAD_DESKTOP);
+    const h = plateSize(cell, false, HEAD_DESKTOP).h;
+    const mini = fitCell(side, h - UNDER_MINI_DESKTOP, false, 8, 40, HEAD_DESKTOP);
+    return { cell, side, mini };
+  }
+  const mid = Math.round(Math.min(190, Math.max(150, boxW * 0.24)));
+  const cell = fitCell((boxW - mid - 8 * 3) / 2, boxH, false, 12, 56, HEAD);
   return { cell, mid };
 }
 

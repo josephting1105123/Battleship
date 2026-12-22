@@ -916,36 +916,89 @@ h1 {
   .place-title { font-size: 36px; }
   .hint { font-size: 16px; }
 
+  /* Ships left and log on the left, the enemy board in the middle, own fleet and Fire on the right.
+     The spacing mirrors the desktop constants in plate.js. */
   .battle {
-    column-gap: 16px;
-    grid-template-columns: auto var(--mid) auto;
+    grid-template-areas: none;
+    grid-template-columns: var(--side) auto var(--side);
+    grid-template-rows: 56px var(--plate-h);
+    column-gap: 20px;
+    row-gap: 10px;
     justify-content: center;
+    align-content: center;
+    align-items: stretch;
   }
   .plate.titled { --head: 22px; }
   .plate-head { font-size: 16px; line-height: 22px; }
-  /* As tall as the plates at least, so the log has room, and no taller than the screen allows. */
-  .mid {
+  .mid { display: contents; }
+  .battle .leave {
+    grid-column: 1;
+    grid-row: 1;
     align-self: center;
-    height: max(var(--plate-h), min(520px, 100%));
-    justify-content: flex-start;
-    gap: 10px;
+    justify-self: start;
+    font-size: 18px;
   }
-  .battle .leave { font-size: 18px; }
-  .strip-text { font-size: 30px; }
-  /* Room for two lines, so Fire never shifts. */
-  .status { min-height: 46px; font-size: 19px; }
-  .fire, .menu-btn { order: 3; min-height: 64px; }
-  .fire { font-size: 32px; }
-  .tally { order: 4; gap: 6px; }
+  .battle .plate-enemy { grid-column: 2; grid-row: 2; }
+  /* Needs both classes, or .battle .plate wins --cell and the mini-map renders full size. */
+  .battle .plate-own {
+    --cell: var(--cell-b);
+    grid-column: 3;
+    grid-row: 2;
+    align-self: start;
+    justify-self: center;
+  }
+
+  /* The turn heading is plain text over a rule, so only Fire looks like a button. */
+  .battle .strip,
+  .battle[data-turn='enemy'] .strip {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: stretch;
+    padding: 0;
+    border-bottom: 4px solid;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    transition: color 220ms var(--ease), border-bottom-color 220ms var(--ease);
+  }
+  .battle[data-turn='player'] .strip { color: var(--amber); border-bottom-color: var(--amber); }
+  .battle[data-turn='enemy'] .strip { color: var(--paint); border-bottom-color: var(--line); }
+  .strip-text { font-size: 34px; white-space: nowrap; }
+  .strip-text span { display: inline; }
+
+  .tally {
+    grid-column: 1;
+    grid-row: 2;
+    align-self: start;
+    height: 148px;
+    gap: 6px;
+  }
   .tally-head { font-size: 17px; }
-  .tally-row { font-size: 17px; }
+  .tally-row { font-size: 17px; justify-self: start; }
+
+  .foot {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    grid-column: 3;
+    grid-row: 2;
+    align-self: end;
+  }
+  /* DOM order is right: status, then Fire or Back to menu. */
+  .status, .fire, .menu-btn { order: 0; }
+  /* Room for two lines, so Fire never shifts. */
+  .status { min-height: 46px; font-size: 19px; text-align: center; }
+  .fire, .menu-btn { width: 100%; min-height: 64px; }
+  .fire { font-size: 32px; }
   .log-tab { display: none; }
 
-  /* The log is a permanent panel at the foot of the middle column, not a sheet. */
+  /* The log is a permanent panel under the ships-left list, not a sheet. */
   .mid .sheet {
-    order: 5;
+    grid-column: 1;
+    grid-row: 2;
+    align-self: stretch;
+    margin-top: calc(148px + 14px);
     position: static;
-    flex: 1 1 0;
     width: auto;
     min-height: 0;
     max-height: none;
