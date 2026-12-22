@@ -99,6 +99,12 @@ export function cursorMark(x, y) {
     s('path', { class: 'cursor-line', d: lines + ticks }));
 }
 
+/** A plain square outline on a fired cell that is being looked at. */
+export function inspectMark(x, y) {
+  return s('g', { class: 'inspect', transform: at(x, y) },
+    s('rect', { x: 0.3, y: 0.3, width: 9.4, height: 9.4 }));
+}
+
 export function pulseRing(x, y) {
   return s('g', { transform: at(x, y) },
     s('circle', { class: 'pulse', cx: 5, cy: 5, r: 4 }));

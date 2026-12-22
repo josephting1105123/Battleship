@@ -463,6 +463,7 @@ h1 {
 
 .cursor-under { fill: none; stroke: rgba(29, 34, 38, 0.6); stroke-width: 1.1; }
 .cursor-line { fill: none; stroke: var(--paint); stroke-width: 0.5; }
+.inspect rect { fill: none; stroke: var(--paint); stroke-width: 0.6; }
 
 .pulse {
   fill: none;
@@ -689,6 +690,9 @@ h1 {
 .fire:disabled { cursor: default; }
 .fire.armed { background: var(--grit), var(--amber); color: var(--hull); }
 .fire.armed:active { transform: translateY(1px); }
+
+/* The square popup is desktop only. */
+.pop { display: none; }
 
 .foot-left { display: contents; }
 .foot {
@@ -917,7 +921,7 @@ h1 {
   .hint { font-size: 16px; }
 
   /* Ships left on the left, the enemy board in the middle, own fleet on the right with the log card
-     (Fire at its bottom) under it. The spacing mirrors the desktop constants in plate.js. */
+     (status at its top) under it. The spacing mirrors the desktop constants in plate.js. */
   .battle {
     grid-template-areas: none;
     grid-template-columns: var(--side) auto var(--side);
@@ -948,7 +952,7 @@ h1 {
     justify-self: center;
   }
 
-  /* The turn heading is plain text over a rule, so only Fire looks like a button. */
+  /* The turn heading is plain text over a rule, so it does not look like a button. */
   .battle .strip,
   .battle[data-turn='enemy'] .strip {
     grid-column: 2;
@@ -976,21 +980,22 @@ h1 {
   .tally-head { font-size: 17px; }
   .tally-row { font-size: 17px; justify-self: start; }
 
-  /* Status and Fire sit at the bottom of the log card (.foot is moved inside .sheet). */
+  /* The status line, and Back to menu when the connection is gone, sit under the log card's title
+     (.foot is moved inside .sheet). Fire is in the square popup. */
   .foot {
     display: flex;
     flex: none;
     flex-direction: column;
     gap: 8px;
     padding: 0 10px 10px;
-    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
   }
-  /* DOM order is right: status, then Fire or Back to menu. */
+  .foot .fire { display: none; }
+  /* DOM order is right: status, then Back to menu. */
   .status, .fire, .menu-btn { order: 0; }
-  /* Room for two lines, so Fire never shifts. */
+  /* Room for two lines, so the log never shifts. */
   .status { min-height: 42px; font-size: 17px; text-align: center; display: grid; align-content: center; }
   .fire, .menu-btn { width: 100%; min-height: 64px; }
-  .fire { font-size: 32px; }
   .log-tab { display: none; }
 
   /* The log is a permanent panel under the mini-map, not a sheet. */
@@ -1018,6 +1023,7 @@ h1 {
   }
   .mid .sheet-tab { display: none; }
   .mid .sheet-list {
+    order: 1; /* after .foot, which is appended after it */
     flex: 1 1 0;
     min-height: 0;
     padding: 0 8px 8px;
@@ -1029,6 +1035,52 @@ h1 {
     gap: 4px;
     padding: 5px 0;
     font-size: 14px;
+  }
+
+  /* Fired squares open the popup too. */
+  .battle .plate.interactive .cell:not([data-state='untried']):not(:disabled) { cursor: pointer; }
+
+  /* Square details and Fire, beside the square (placed by ui/popup.js). One line per row, so it is
+     the same size on every square. */
+  .pop {
+    display: block;
+    position: absolute;
+    z-index: 30;
+    width: 216px;
+    padding: 14px;
+    border-radius: 4px;
+    background: var(--hull);
+    box-shadow: var(--drop), 0 0 0 1px var(--paint);
+  }
+  .pop[hidden] { display: none; }
+  .pop::before {
+    content: '';
+    position: absolute;
+    top: var(--arrow);
+    left: -6px;
+    width: 12px;
+    height: 12px;
+    background: var(--hull);
+    box-shadow: -1px 1px 0 var(--paint);
+    transform: translateY(-50%) rotate(45deg);
+  }
+  .pop.flip::before { left: auto; right: -6px; box-shadow: 1px -1px 0 var(--paint); }
+  .pop p { margin: 0; white-space: nowrap; }
+  .pop-cell { font: 800 40px/1 var(--f-stencil); }
+  .pop .pop-state { margin-top: 6px; font: 600 18px/1.3 var(--f-label); }
+  .pop-turn {
+    color: rgba(242, 241, 236, 0.7);
+    font: 500 14px/1.4 var(--f-body);
+    font-variant-numeric: tabular-nums;
+  }
+  .pop .pop-near { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font: 500 14px/1.4 var(--f-body); }
+  .pop .fire {
+    display: block;
+    width: 100%;
+    min-height: 54px;
+    margin-top: 12px;
+    font-size: 28px;
+    transition: none;
   }
 
   .result {

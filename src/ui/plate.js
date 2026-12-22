@@ -2,7 +2,7 @@
 import { h, s } from './dom.js';
 import { SIZE, Shot, cellName } from '../engine/rules.js';
 import {
-  ensureDefs, missMark, hitScorch, hitCross, sunkOutline, fitSunkLabel, cursorMark, pulseRing,
+  ensureDefs, missMark, hitScorch, hitCross, sunkOutline, fitSunkLabel, cursorMark, inspectMark, pulseRing,
 } from './marks.js';
 import { shipGroup } from './ships.js';
 
@@ -33,9 +33,9 @@ export function fitCell(maxW, maxH, compact = false, lo = 12, hi = 48, head = 0)
 const COL_GAP_DESKTOP = 20; // between the three columns
 const HEADING_ROW_DESKTOP = 56; // turn heading above the enemy board
 const ROW_GAP_DESKTOP = 10; // between the heading row and the boards
-// The log card under the mini-map: gap 12 + title 32 + about 3 log rows 84 + foot 124 (status 42, gap 8,
-// Fire 64, padding 10).
-const UNDER_MINI_DESKTOP = 252;
+// The log card under the mini-map: gap 12 + title 32 + status block 52 (status 42, padding 10) + about
+// 3 log rows 84.
+const UNDER_MINI_DESKTOP = 180;
 
 /**
  * Battle layout sizes in a boxW x boxH space. Phone landscape: two equal boards and a middle column,
@@ -190,11 +190,17 @@ export function createPlate({ interactive = false, name = 'Waters', title = null
       shipLayer.replaceChildren(...(placements ?? []).map((p) => shipGroup(p)));
     },
 
-    /** Registration crosshair on a cell, or setCursor(null) to remove it. */
+    /** Registration crosshair on a cell, or setCursor(null) to remove it (or the inspect outline). */
     setCursor(x, y) {
       cursorLayer.replaceChildren();
       if (x == null) return;
       cursorLayer.append(cursorMark(x, y));
+      api.setFocusable(x, y);
+    },
+
+    /** Plain outline on a fired cell being looked at; replaces the crosshair. */
+    setInspect(x, y) {
+      cursorLayer.replaceChildren(inspectMark(x, y));
       api.setFocusable(x, y);
     },
 

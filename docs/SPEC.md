@@ -66,7 +66,7 @@ cell also fires.
 |---|---|---|
 | Lobby | Stacked: mode buttons, room code entry, profile | Two columns: modes left, room/join right |
 | Placement | Grid full width; ship tray below; Rotate / Random / Ready under the tray | Grid left, tray and buttons right |
-| Battle | Enemy grid full width on top; own fleet as a mini-map below with ships-left status | Phone: both grids side by side at equal size. Desktop: ships-left list left, enemy grid large in the middle, own fleet as a mini-map on the right with the shot log under it and Fire at the bottom of the log card |
+| Battle | Enemy grid full width on top; own fleet as a mini-map below with ships-left status | Phone: both grids side by side at equal size. Desktop: ships-left list left, enemy grid large in the middle, own fleet as a mini-map on the right. Clicking a square opens a popup beside it (square name, state, turn, neighbouring hits, Fire; Fire is grey on fired squares). The shot log with the status line is under the fleet map |
 | Result | Full-screen overlay, both fleets revealed | Same |
 
 Placement: drag a ship from the tray onto the grid, tap a placed ship to rotate it (pivots on its

@@ -4,6 +4,7 @@ import {
 import { createPlate, battleSizes, plateSize, HEAD, HEAD_DESKTOP } from '../plate.js';
 import { makeLeaveControl, chevron } from '../leave.js';
 import { shipIcon, placementFromShip } from '../ships.js';
+import { createPopup, squareInfo } from '../popup.js';
 import { FLEET, SIZE, Shot, cellName } from '../../engine/rules.js';
 
 const GAP = 8;
@@ -23,6 +24,8 @@ export function mount(root, { session, nav, params = {} }) {
   const token = makeToken();
 
   let cursor = null;
+  // Desktop only: a fired square whose popup is open. Never set together with cursor.
+  let inspect = null;
   // What the last press came from: a laptop can have both a mouse and a touchscreen.
   let mouseInput = hasMouse();
   let busy = false;
@@ -83,9 +86,16 @@ export function mount(root, { session, nav, params = {} }) {
   const sheet = h('div', { class: 'sheet', 'aria-hidden': 'true' }, sheetTab, sheetList);
 
   const midCol = h('div', { class: 'mid' }, leaveBtn, strip, tally, foot);
+  const popup = createPopup({ onFire });
+  // The popup follows the enemy board so Tab goes from the grid to its Fire button.
   const el = h('section', { class: 'screen battle', 'data-turn': 'player', 'data-focus': 'enemy' },
-    midCol, enemy.el, own.el, sheet);
+    midCol, enemy.el, popup.el, own.el, sheet);
   root.append(el);
+  // A Fire button that a media query has just hidden is already blurred when layout() runs.
+  let fireHadFocus = false;
+  el.addEventListener('focusin', (event) => {
+    fireHadFocus = event.target === fireBtn || event.target === popup.fireBtn;
+  });
 
   // ---- layout -----------------------------------------------------------
   function applyClasses() {
@@ -103,12 +113,21 @@ export function mount(root, { session, nav, params = {} }) {
     anims.forEach((a) => a.cancel());
     anims = [];
     // Desktop shows the log as a panel in the right column (its parent stays .mid) with the status
-    // and Fire at its bottom; elsewhere it is the bottom sheet and .foot stays in .mid.
+    // under its title (Fire is in the square popup); elsewhere it is the bottom sheet and .foot
+    // stays in .mid.
     const desktop = isDesktop();
     const logHome = desktop ? midCol : el;
     const footHome = desktop ? sheet : midCol;
+    let refocusFire = false;
+    if (!desktop && inspect) {
+      inspect = null;
+      enemy.setCursor(null);
+    }
     if (sheet.parentElement !== logHome || foot.parentElement !== footHome) {
       const active = document.activeElement;
+      // Each layout has its own Fire button; the other one is focused once it is on show.
+      refocusFire = active === fireBtn || active === popup.fireBtn
+        || ((!active || active === document.body) && fireHadFocus);
       const inSheet = sheet.contains(active) && !foot.contains(active);
       // .foot moves first, so on phones it is out of the sheet and back at the end of .mid.
       footHome.append(foot);
@@ -120,7 +139,7 @@ export function mount(root, { session, nav, params = {} }) {
         logTab.setAttribute('aria-expanded', 'false');
       }
       // The moves drop focus to <body>; give it back, or hand it to a control that is still on show.
-      if (active === fireBtn || active === menuBtn) active.focus({ preventScroll: true });
+      if (active === menuBtn) active.focus({ preventScroll: true });
       else if (inSheet || (desktop && active === logTab)) {
         (desktop ? leaveBtn : logTab).focus({ preventScroll: true });
       }
@@ -161,6 +180,9 @@ export function mount(root, { session, nav, params = {} }) {
     el.style.setProperty('--cell-a', `${a}px`);
     el.style.setProperty('--cell-b', `${b}px`);
     applyClasses();
+    syncPopup();
+    const fire = desktop ? popup.fireBtn : fireBtn;
+    if (refocusFire && !fire.disabled) fire.focus({ preventScroll: true });
   }
 
   function flip(node, first, last) {
@@ -200,26 +222,45 @@ export function mount(root, { session, nav, params = {} }) {
   function refreshInput() {
     const aim = canAim();
     const armed = aim && cursor !== null;
-    fireBtn.disabled = !armed;
-    fireBtn.classList.toggle('armed', armed);
+    for (const btn of [fireBtn, popup.fireBtn]) {
+      btn.disabled = !armed;
+      btn.classList.toggle('armed', armed);
+    }
     const wasDisabled = enemy.el.classList.contains('is-disabled');
     if (!aim && !wasDisabled) restoreFocus = focusIsOurs();
     enemy.setDisabled(!aim);
     if (aim && wasDisabled && restoreFocus && !token.cancelled) {
       restoreFocus = false;
-      // Only when focus is on the page body, the Fire button or the enemy grid.
+      // Only when focus is on the page body, a Fire button or the enemy grid.
       if (focusIsOurs()) {
         const at = cursor ?? lastShot ?? { x: 0, y: 0 };
         enemy.focusCell(at.x, at.y);
       }
     }
+    syncPopup();
   }
 
-  /** True when focus is on <body> (it drops there when a control is disabled), Fire, or the enemy grid. Leave, Log and the sheet keep their focus. */
+  /** Desktop: show the popup beside the aimed or inspected square, or hide it. */
+  function syncPopup() {
+    const at = cursor ?? inspect;
+    if (!at || !isDesktop() || !canAim()) {
+      popup.hide();
+      return;
+    }
+    popup.show(infoFor(at.x, at.y), cursor !== null);
+    popup.place(enemy.cellEl(at.x, at.y), enemy.el, el);
+  }
+
+  function infoFor(x, y) {
+    const v = session.view(seat);
+    return squareInfo({ shots: v.enemy.shots, sunk: v.enemy.sunk, log: v.log }, seat, x, y);
+  }
+
+  /** True when focus is on <body> (it drops there when a control is disabled), a Fire button, or the enemy grid. Leave, Log and the sheet keep their focus. */
   function focusIsOurs() {
     const active = document.activeElement;
     if (!active || active === document.body) return true;
-    return active === fireBtn || enemy.grid.contains(active);
+    return active === fireBtn || active === popup.fireBtn || enemy.grid.contains(active);
   }
 
   function setTurn(next) {
@@ -332,8 +373,12 @@ export function mount(root, { session, nav, params = {} }) {
   // ---- input ------------------------------------------------------------
   const aimedStatus = (x, y) => `${cellName(x, y)} · ${mouseInput ? 'Click again or Fire' : 'Ready to fire'}`;
 
+  /** The status line with nothing aimed. An "away" line (the disconnect countdown) wins. */
+  const restingStatus = () => overrideText() ?? `${tapWord()} a cell to aim`;
+
   function aim(x, y) {
     if (!canAim() || enemy.stateAt(x, y) !== Shot.NONE) return false;
+    inspect = null;
     cursor = { x, y };
     enemy.setCursor(x, y);
     setStatus(aimedStatus(x, y));
@@ -342,11 +387,45 @@ export function mount(root, { session, nav, params = {} }) {
     return true;
   }
 
+  /** Desktop: open the popup on a square already fired on. */
+  function inspectSquare(x, y) {
+    cursor = null;
+    inspect = { x, y };
+    enemy.setInspect(x, y);
+    setStatus(restingStatus());
+    const info = infoFor(x, y);
+    const state = info.state.startsWith('Hit · ') ? info.state.slice('Hit · '.length) : info.state.toLowerCase();
+    announce(`${info.name}, ${state}, ${info.turn[0].toLowerCase()}${info.turn.slice(1)}`);
+    refreshInput();
+  }
+
+  function closePopup() {
+    cursor = null;
+    inspect = null;
+    enemy.setCursor(null);
+    setStatus(restingStatus());
+    refreshInput();
+  }
+
+  const onPressAway = (event) => {
+    if (popup.open && !popup.el.contains(event.target) && !enemy.grid.contains(event.target)) closePopup();
+  };
+  const onEscape = (event) => {
+    if (event.key !== 'Escape' || !popup.open) return;
+    const at = cursor ?? inspect;
+    const inPopup = popup.el.contains(document.activeElement);
+    closePopup();
+    if (inPopup) enemy.focusCell(at.x, at.y);
+  };
+  document.addEventListener('pointerdown', onPressAway);
+  document.addEventListener('keydown', onEscape);
+
   enemy.grid.addEventListener('pointerdown', (event) => {
     if (event.button === 0) mouseInput = event.pointerType === 'mouse';
   });
   enemy.onCell((x, y, event) => {
     if (firesOnClick(cursor, x, y, event.detail, mouseInput)) onFire();
+    else if (isDesktop() && canAim() && enemy.stateAt(x, y) !== Shot.NONE) inspectSquare(x, y);
     else aim(x, y);
   });
 
@@ -364,6 +443,10 @@ export function mount(root, { session, nav, params = {} }) {
       const ny = Math.min(SIZE - 1, Math.max(0, y + step[1]));
       enemy.focusCell(nx, ny);
       if (!aim(nx, ny)) {
+        if (isDesktop()) {
+          inspectSquare(nx, ny);
+          return;
+        }
         if (cursor) setStatus(`${tapWord()} a cell to aim`);
         cursor = null;
         enemy.setCursor(null);
@@ -398,6 +481,7 @@ export function mount(root, { session, nav, params = {} }) {
     const { x, y } = cursor;
     lastShot = { x, y };
     cursor = null;
+    inspect = null;
     enemy.setCursor(null);
     refreshInput();
 
@@ -475,7 +559,7 @@ export function mount(root, { session, nav, params = {} }) {
   }
 
   // ---- online ------------------------------------------------------------
-  const opponentAway = () => session.phase === 'battle' && !session.opponent.connected && session.holdUntil !== null;
+  const opponentAway = () => online && session.phase === 'battle' && !session.opponent.connected && session.holdUntil !== null;
 
   function overrideText() {
     if (gone) return 'Connection lost';
@@ -531,6 +615,10 @@ export function mount(root, { session, nav, params = {} }) {
     renderLog();
     if (cursor && enemy.stateAt(cursor.x, cursor.y) !== Shot.NONE) {
       cursor = null;
+      enemy.setCursor(null);
+    }
+    if (inspect) {
+      inspect = null;
       enemy.setCursor(null);
     }
     applyTurn(v.turn);
@@ -596,12 +684,14 @@ export function mount(root, { session, nav, params = {} }) {
         if (state === 'lost') {
           connLost = true;
           cursor = null;
+          inspect = null;
           enemy.setCursor(null);
           refreshInput();
           applyOverride();
         } else if (state === 'gone') {
           gone = true;
           cursor = null;
+          inspect = null;
           enemy.setCursor(null);
           refreshInput();
           applyOverride();
@@ -642,6 +732,8 @@ export function mount(root, { session, nav, params = {} }) {
       anims = [];
       off();
       document.removeEventListener('pointerdown', onOutside);
+      document.removeEventListener('pointerdown', onPressAway);
+      document.removeEventListener('keydown', onEscape);
     },
     /** Back gesture: ask "Leave game?" and stay, unless the game is already over. */
     onBack() {
